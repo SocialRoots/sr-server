@@ -58,6 +58,35 @@ def load_config(env_file: str) -> dict:
     }
 
 
+def resolve_dump_container(config: dict) -> str:
+    """Pick the container to run pg_dump in, or '' for the host client.
+
+    Order: explicit PG_DUMP_CONTAINER, then POSTGRES_HOST when it names a
+    running container (the normal case here: dev=sr-postgres, alpha=postgres,
+    prod=sr-postgres). Falls back to the host client for POSTGRES_HOST=localhost
+    and for machines without Docker.
+    """
+    explicit = os.getenv('PG_DUMP_CONTAINER', '').strip()
+    if explicit:
+        return explicit
+
+    host = (config.get('pg_host') or '').strip()
+    if not host or host in ('localhost', '127.0.0.1', '::1'):
+        return ''
+
+    try:
+        probe = subprocess.run(
+            ['docker', 'inspect', '--format', '{{.State.Running}}', host],
+            capture_output=True, text=True,
+        )
+    except FileNotFoundError:
+        return ''
+
+    if probe.returncode == 0 and probe.stdout.strip() == 'true':
+        return host
+    return ''
+
+
 def dump_database(db_name: str, config: dict) -> Path:
     """Dump a single database to SQL file."""
 
@@ -68,26 +97,46 @@ def dump_database(db_name: str, config: dict) -> Path:
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     output_file = backup_dir / f"{timestamp}_{db_name}.sql"
 
-    cmd = [
-        'pg_dump',
-        '-U', config['pg_user'],
-        '-h', config['pg_host'],
-        '-p', config['pg_port'],
-        '-w',
-        '-d', db_name,
-        '--exclude-table', 'logs',
-        '-f', str(output_file),
-    ]
-
     env = os.environ.copy()
     env['PGPASSWORD'] = config['pg_password']
 
     print(f"Dumping {db_name}...", end=' ', flush=True)
 
-    result = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    # Dump through the database container when we can find it, so the client
+    # version always matches the server (avoids \restrict / version skew
+    # between host psql and the postgres container).
+    container = resolve_dump_container(config)
+    if container:
+        cmd = [
+            'docker', 'exec',
+            '-e', f"PGPASSWORD={config['pg_password']}",
+            container,
+            'pg_dump',
+            '-U', config['pg_user'],
+            '-d', db_name,
+            '--exclude-table', 'logs',
+        ]
+        with open(output_file, 'wb') as out:
+            result = subprocess.run(cmd, env=env, stdout=out, stderr=subprocess.PIPE)
+    else:
+        cmd = [
+            'pg_dump',
+            '-U', config['pg_user'],
+            '-h', config['pg_host'],
+            '-p', config['pg_port'],
+            '-w',
+            '-d', db_name,
+            '--exclude-table', 'logs',
+            '-f', str(output_file),
+        ]
+        result = subprocess.run(cmd, env=env, capture_output=True, text=True)
 
     if result.returncode != 0:
-        sys.exit(f"FAILED\n  Error: {result.stderr}")
+        output_file.unlink(missing_ok=True)
+        stderr = result.stderr
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode(errors='replace')
+        sys.exit(f"FAILED\n  Error: {stderr}")
 
     print(f"OK ({output_file.stat().st_size / 1024:.1f} KB)")
     return output_file
