@@ -1,0 +1,52 @@
+# prod-only overlay: route the prod.socialroots.io alias alongside the
+# canonical host. Include it AFTER docker-compose-traefik.yml ONLY on prod:
+#
+#   docker compose -f docker-compose.yml \
+#     -f docker-compose-traefik.yml \
+#     -f prod-alias.yml \
+#     --env-file .env up -d
+#
+# Keep SR_PUBLIC_HOST=socialroots.wicked.coop while both names must work.
+# When the app moves to socialroots.io, set SR_PUBLIC_HOST/WEB_APP_HOST to
+# prod.socialroots.io and replace these alias routers with a redirect.
+name: sr-server
+
+services:
+  orchestrator:
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sr-orc-alias.rule=Host(`prod.socialroots.io`) && PathPrefix(`/api/`)"
+      - "traefik.http.routers.sr-orc-alias.priority=80"
+      - "traefik.http.routers.sr-orc-alias.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.sr-orc-alias.service=sr-orc"
+      - "traefik.http.routers.sr-orc-alias-query.rule=Host(`prod.socialroots.io`) && Path(`/query`)"
+      - "traefik.http.routers.sr-orc-alias-query.priority=70"
+      - "traefik.http.routers.sr-orc-alias-query.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.sr-orc-alias-query.service=sr-orc"
+      - "traefik.http.routers.sr-web-api.rule=Host(`web.socialroots.io`) && PathPrefix(`/api/`)"
+
+  # sr-web is prod-only on web.socialroots.io (base overlay uses
+  # web.${SR_PUBLIC_HOST} = web.socialroots.wicked.coop, which has no DNS).
+  sr-web:
+    labels:
+      - "traefik.http.routers.sr-web.rule=Host(`web.socialroots.io`)"
+
+  sr-email:
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sr-email-alias.rule=Host(`prod.socialroots.io`) && PathPrefix(`/api/email/`)"
+      - "traefik.http.routers.sr-email-alias.priority=90"
+      - "traefik.http.routers.sr-email-alias.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.sr-email-alias.service=sr-email"
+
+  sr-next:
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sr-next-alias.rule=Host(`prod.socialroots.io`)"
+      - "traefik.http.routers.sr-next-alias.priority=1"
+      - "traefik.http.routers.sr-next-alias.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.sr-next-alias.service=sr-next"
+      - "traefik.http.routers.sr-next-alias-build-id.rule=Host(`prod.socialroots.io`) && PathPrefix(`/api/build-id`)"
+      - "traefik.http.routers.sr-next-alias-build-id.priority=100"
+      - "traefik.http.routers.sr-next-alias-build-id.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.sr-next-alias-build-id.service=sr-next"

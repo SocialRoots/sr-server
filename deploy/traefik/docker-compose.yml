@@ -1,0 +1,40 @@
+# Edge stack for prod.socialroots (Traefik).
+# Lives in /srv/docker/traefik/ on the server. Copies of this file and
+# traefik.yml should be placed there before `docker compose up -d`.
+#
+# Prereqs (once):
+#   sudo mkdir -p /srv/data/traefik
+#   sudo install -m 600 /dev/null /srv/data/traefik/acme.json
+#   docker network create infra-web
+#   docker network create infra-db
+#
+# nginx must be stopped first (it owns 80/443):
+#   sudo systemctl stop nginx && sudo systemctl disable nginx
+name: infra-traefik
+
+services:
+  traefik:
+    container_name: traefik
+    image: traefik:v3.6
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      # Dashboard, localhost only (reach it via SSH tunnel).
+      # 8090, not 8080: the sr-server orchestrator owns 8080 (sr-next's
+      # baked rewrites point at sr-orchestrator:8080).
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik.yml:/traefik.yml:ro
+      # Persistent ACME state. Must exist as a FILE (mode 600) before first
+      # start — otherwise Docker creates a directory at this path and Traefik
+      # refuses to start.
+      - /srv/data/traefik/acme.json:/acme.json
+    networks:
+      - web
+
+networks:
+  web:
+    name: infra-web
+    external: true
