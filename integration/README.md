@@ -12,9 +12,17 @@ it through the RS-NOTIFICATIONS client functions
 `GetParentGroup`, `GetNewSubGroups`). Catches contract drift that mocked
 responses can't.
 
+## `email_reply_test.go`
+
+Drives the real SR-EMAIL worker (`SaveToInbox` + `ProcessInbox`) against the
+booted RS-RESPONSES API (stub NOTES/NOTIFICATIONS via `httpclient`), asserting
+the email reply lands in the responses DB with the link-derived identity.
+
 ## Running
 
 Needs Postgres (and Redis for the GROUPS authz cache) from the dev stack.
+Each module's `.env.test` supplies the shared POSTGRES_* vars; the harness
+provisions separate isolated DBs for GROUPS and RESPONSES.
 
 ```bash
 cd sr-server/integration

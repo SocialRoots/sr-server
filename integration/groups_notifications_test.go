@@ -1,52 +1,15 @@
-// Package integration holds cross-module integration tests that boot the
-// real HTTP surface of one service (backed by a real Postgres test DB) and
-// drive it through another module's client code.
 package integration
 
 import (
 	"context"
-	"net/http/httptest"
-	"os"
 	"testing"
 
-	groupsapi "github.com/SocialRoots/rootshoot-groups.git/pkg/api"
 	groupsdb "github.com/SocialRoots/rootshoot-groups.git/pkg/db"
 	groupsdbtest "github.com/SocialRoots/rootshoot-groups.git/pkg/dbtest"
-	groupsweb "github.com/SocialRoots/rootshoot-groups.git/pkg/web"
-	groupssettings "github.com/SocialRoots/rootshoot-groups.git/settings"
 	notifservices "github.com/SocialRoots/rootshoot-notification.git/pkg/services"
-	utilsdb "github.com/SocialRoots/rootshoots-utils/db"
 	"github.com/SocialRoots/rootshoots-utils/httpclient"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-func TestMain(m *testing.M) {
-	newDB, cleanup := utilsdb.SetupTestDB("integration", utilsdb.TestConfig{
-		BaseDBName:        groupssettings.PostgresDBName,
-		Host:              groupssettings.PostgresHost,
-		Port:              groupssettings.PostgresPort,
-		User:              groupssettings.PostgresUser,
-		Password:          groupssettings.PostgresPassword,
-		MigrateScriptPath: "../modules/RS-GROUPS/scripts/migrate.sh",
-	})
-	groupssettings.PostgresDBName = newDB
-
-	// Boot the real GROUPS HTTP surface (same wiring as cmd/web/main.go).
-	engine := groupsweb.NewServer(groupsweb.ServerConfig{Env: "test"}).GinEngine()
-	groupsapi.RegisterPublicAPI(engine, groupsapi.NewGroupsHandler())
-	srv := httptest.NewServer(engine)
-
-	// Point the notifications httpclient at the in-process GROUPS server.
-	httpclient.Configure(httpclient.Config{
-		ResolveURL:   func(service string) string { return srv.URL },
-		DisableCache: true,
-	})
-
-	code := m.Run()
-	srv.Close()
-	cleanup()
-	os.Exit(code)
-}
 
 // seedGroups creates:
 //   - g-main (main): u-member active (jan), u-new active (jun)
@@ -80,6 +43,12 @@ func TestGroupsNewEndpoints_ConsumedByNotifications(t *testing.T) {
 	}
 	defer conn.Close()
 	seedGroups(t, conn)
+
+	// The notifications client talks to the booted GROUPS server.
+	httpclient.Configure(httpclient.Config{
+		ResolveURL:   func(service string) string { return groupsServerURL },
+		DisableCache: true,
+	})
 
 	// The cron acts as the summary's user (context identity).
 	ctx := httpclient.WithUserKey(context.Background(), "u-member")
