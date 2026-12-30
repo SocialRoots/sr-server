@@ -42,7 +42,6 @@ services:
       ROOTSHOOT_NOTES_SERVICE: "http://sr-rs-notes:${ROOTSHOOT_NOTES_SERVICE_PORT}"
       ROOTSHOOT_RESPONSES_SERVICE: "http://sr-rs-responses:${ROOTSHOOT_RESPONSES_SERVICE_PORT}"
       ROOTSHOOT_NOTIFICATIONS_SERVICE: "http://sr-rs-notifications:${ROOTSHOOT_NOTIFICATIONS_SERVICE_PORT}"
-      ROOTSHOOT_CONNECTIONS_SERVICE: "http://sr-rs-connections:${ROOTSHOOT_CONNECTIONS_SERVICE_PORT}"
       SR_EMAIL_GATEWAY: "http://sr-email:${SR_EMAIL_PORT}"
       WEB_APP_HOST: ${WEB_APP_HOST}
       POSTHOG_API_KEY: ${POSTHOG_API_KEY}
@@ -103,18 +102,6 @@ services:
       <<: *service_env
       API_PORT: ${ROOTSHOOT_GROUPS_SERVICE_PORT}
       POSTGRES_DB_NAME: ${DB_NAME_GROUPS}
-    command: /go/bin/web
-    depends_on:
-      - orchestrator
-
-  rs-connections:
-    container_name: sr-rs-connections
-    image: ghcr.io/socialroots/rs-connections:${VERSION}
-    restart: unless-stopped
-    environment:
-      <<: *service_env
-      API_PORT: ${ROOTSHOOT_CONNECTIONS_SERVICE_PORT}
-      POSTGRES_DB_NAME: ${DB_NAME_CONNECTIONS}
     command: /go/bin/web
     depends_on:
       - orchestrator

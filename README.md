@@ -58,11 +58,10 @@ server. It uses Docker and Compose to start all the needed components:
         3. orchestrator
         4. rs-users
         5. rs-groups
-        6. rs-connections
-        7. rs-notes
-        8. rs-notifications
-        9. rs-responses
-       10. sr-email
+        6. rs-notes
+        7. rs-notifications
+        8. rs-responses
+        9. sr-email
 
   5. Configure name resolving of your computer to see the services by name.
      (There are many ways to do that, and this is the easiest one for Linux/MaxOS)
@@ -75,7 +74,6 @@ server. It uses Docker and Compose to start all the needed components:
      127.0.0.1 sr-orchestrator
      127.0.0.1 sr-rs-users
      127.0.0.1 sr-rs-groups
-     127.0.0.1 sr-rs-connections
      127.0.0.1 sr-rs-notes
      127.0.0.1 sr-rs-notifications
      127.0.0.1 sr-rs-responses

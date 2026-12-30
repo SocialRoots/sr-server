@@ -135,13 +135,6 @@ services:
     environment:
       <<: *orchestrator_env
 
-  rs-connections:
-    build: modules/RS-CONNECTIONS/
-    networks:
-      - sr-network
-    environment:
-      <<: *orchestrator_env
-
   rs-notifications:
     build: modules/RS-NOTIFICATIONS/
     networks:

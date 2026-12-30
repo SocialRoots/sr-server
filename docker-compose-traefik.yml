@@ -58,11 +58,6 @@ services:
       - sr-internal
       - db
 
-  rs-connections:
-    networks:
-      - sr-internal
-      - db
-
   rs-notifications:
     networks:
       - sr-internal
