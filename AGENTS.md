@@ -13,7 +13,6 @@ SR-Server is a microservices-based social platform built with Go and Docker. The
 - **RS-RESPONSES**: Response tracking, reactions, and reply management
 - **RS-NOTIFICATIONS**: Notification aggregation — digests (cron), in-app state (touch/volume/mentions)
 - **SR-EMAIL**: Email module — inbound Mailgun webhooks + reply parsing today; outbound (templates + SMTP from RS-NOTES `pkg/mailer`) is being consolidated here
-- **RS-CONNECTIONS**: User connections and relationship management
 
 Each microservice is a separate Go module with its own database, migrations, and API endpoints. Services communicate via HTTP APIs and share data through PostgreSQL databases and Redis caching.
 
@@ -41,7 +40,7 @@ docker-compose --env-file .env up postgres redis
 # Start specific service (rebuild if code changed)
 docker-compose --env-file .env up [SERVICE_NAME] --build
 
-# Available services: orchestrator, rs-users, rs-groups, rs-connections, rs-notes, rs-notifications, rs-responses
+# Available services: orchestrator, rs-users, rs-notes, rs-groups, rs-notifications, rs-responses, sr-email, sr-next, sr-web
 ```
 
 ### Database Management
@@ -50,7 +49,7 @@ docker-compose --env-file .env up [SERVICE_NAME] --build
 cd modules/[MODULE_NAME]
 ./scripts/migrate.sh migrate
 
-# Available modules: RS-USERS, RS-GROUPS, RS-NOTES, RS-RESPONSES, RS-NOTIFICATIONS, RS-CONNECTIONS
+# Available modules: RS-USERS, RS-GROUPS, RS-NOTES, RS-RESPONSES, RS-NOTIFICATIONS
 ```
 
 ### Testing
@@ -157,9 +156,22 @@ spec-first (`pkg/api/openapi.yml`); legacy routes stay until migrated.
   `session_token` is cached in Redis (`session:<token>`) for fast
   orchestrator validation; the JWT carries the auth token as a claim.
 - **Authz decisions live in `utils.authz` only** (`RequireGroupMember`,
-  `FilterActiveGroupKeys`, `FilterGroupContacts`, `ConfigureMembershipLookup`).
-  Handlers must not hand-roll membership SQL; configure a resolver (direct
-  DB or HTTP) at startup instead.
+  `FilterActiveGroupKeys`, `FilterGroupContacts`). Handlers must not
+  hand-roll membership SQL.
+- **`authz` resolvers are package globals — every service MUST configure the
+  resolvers its code paths use.** Three independent setters, none enforced:
+  `ConfigureMembershipLookup` (`RequireGroupMember`,
+  `FilterViewableGroupKeys`), `ConfigureGroupKeysLookup`
+  (`FilterActiveGroupKeys`, the group branch of `RequireNoteAccess`) and
+  `ConfigureNoteRealmLookup` (`RequireNoteAccess`). A missed call compiles
+  and boots clean, then panics with a nil-func deref only on the
+  data-dependent path that needs it — that is the 2026-12-31 alpha incident
+  (RS-RESPONSES wired note-realm but not group-keys → the NEW badge never
+  cleared; see `modules/RS-UTILS/issues/0001`). Every module with an OpenAPI
+  surface keeps a **wiring test** (`pkg/api/wiring_test.go`) that boots the
+  real `RegisterPublicAPI` with no stubs and exercises the group branch:
+  install a sentinel resolver, then assert the production wiring overwrites
+  it. Stubbing the globals in handler tests hides this class of bug.
 - **Info-leak discipline.** Expose resource keys (`keys.MakeKey()`), never
   table PKs or emails; silent authz drops are reported explicitly
   (`dropped: [...]`); OpenAPI descriptions are consumer-facing and must not
