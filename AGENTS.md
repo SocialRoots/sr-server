@@ -287,6 +287,12 @@ from it, not written by hand.
    per-note facts are reactions with an open `kind` set; adding one must not
    require a schema or API change.
 
+7. **Timestamps are RFC3339.** OpenAPI responses emit RFC3339 (UTC) date-time
+   strings. Where a legacy DB helper still returns Go `time.Time.String()`
+   values, normalize them at the new endpoint boundary with a clearly-marked
+   temporary helper (legacy responses stay untouched until their endpoints
+   are retired).
+
 ### Code generation
 
 ```bash
